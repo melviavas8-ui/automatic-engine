@@ -27,6 +27,13 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
 }
 
+// Publish the sources archive and register the sourcesJar task used below.
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
 // 26.3 compatibility sources are assembled from the maintained common source tree
 // and the small version-specific overlay. The old 1.21.11 source tree is not built.
 def assembledRoot = file('mc26/assembled')
