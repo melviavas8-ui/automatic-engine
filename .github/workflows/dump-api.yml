@@ -1,0 +1,56 @@
+name: Dump Minecraft 26.3 API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.0"
+          cache-read-only: true
+
+      - name: Let Loom set up Minecraft 26.3
+        run: |
+          chmod +x gradlew mc26/prepare.sh
+          ./gradlew --no-daemon tasks -q > /dev/null || true
+
+      - name: Dump public API of Minecraft 26.3
+        shell: bash
+        run: |
+          mkdir -p dump
+          JAR=""
+          while IFS= read -r j; do
+            if unzip -l "$j" 2>/dev/null | grep -q "com/mojang/renderpearl/api/pipeline/RenderPipeline.class"; then JAR="$j"; break; fi
+          done < <(find "$HOME/.gradle" "$PWD/.gradle" -name '*.jar' -size +5M 2>/dev/null)
+          echo "Minecraft jar: $JAR" | tee dump/_info.txt
+          [ -n "$JAR" ] || { echo "jar not found"; exit 1; }
+
+          unzip -Z1 "$JAR" | grep '\.class$' | sed 's/\.class$//' | sort > dump/_all_classes.txt
+          find "$HOME/.gradle" "$PWD/.gradle" -name '*.jar' 2>/dev/null | grep -iE 'lwjgl|sdl|jna|joml|blaze|renderpearl' | sort > dump/_libs.txt
+
+          grep -E '^(com/mojang/|net/minecraft/client/(gui|input|renderer|KeyMapping|Minecraft|Options|multiplayer|player|model|particle|resources)|net/minecraft/(world/item/(AxeItem|Item)|network/protocol/game/Serverbound(Swing|Interact)))' dump/_all_classes.txt \
+            | sed 's#/#.#g' > dump/_selected.txt
+          wc -l dump/_all_classes.txt dump/_selected.txt
+          xargs -a dump/_selected.txt -n 200 javap -public -cp "$JAR" > dump/api.txt 2>/dev/null || true
+          ls -la dump
+          tar -czf mc26-api.tar.gz dump
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc26-api
+          path: mc26-api.tar.gz
+          
