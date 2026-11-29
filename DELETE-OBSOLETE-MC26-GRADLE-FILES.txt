@@ -1,5 +1,0 @@
-Delete these files from the existing repository:
-mc26/build.gradle
-mc26/build.gradle.bak
-mc26/settings.gradle
-mc26/gradle.properties

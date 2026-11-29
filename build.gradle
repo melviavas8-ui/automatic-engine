@@ -1,9 +1,9 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+    id 'fabric-loom' version '1.14-SNAPSHOT'
     id 'maven-publish'
 }
 
-// Daamky is now a single-target client: Minecraft 26.3 / Java 25.
+// Daamky: Minecraft 1.21.11 / Java 21 (official Mojang mappings).
 version = project.mod_version
 group = project.maven_group
 
@@ -17,9 +17,11 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
+    // Nested jars (jar-in-jar, see "jars" in fabric.mod.json): needed on the classpath for compilation.
     compileOnly fileTree(dir: 'src/main/resources/META-INF/jars', include: ['*.jar'])
     runtimeOnly fileTree(dir: 'src/main/resources/META-INF/jars', include: ['*.jar'])
 
@@ -27,53 +29,18 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
 }
 
-// Publish the sources archive and register the sourcesJar task used below.
+loom {
+    accessWidenerPath = file('src/main/resources/daamky-tech.accesswidener')
+}
+
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
-}
-
-// 26.3 compatibility sources are assembled from the maintained common source tree
-// and the small version-specific overlay. The old 1.21.11 source tree is not built.
-def assembledRoot = file('mc26/assembled')
-sourceSets {
-    main {
-        java.setSrcDirs([new File(assembledRoot, 'java')])
-        resources.setSrcDirs([new File(assembledRoot, 'resources')])
-    }
-}
-
-// Loom reads the class tweaker while the project is being configured, i.e. before any
-// task runs. So the sources are assembled right here; the prepareMc26Sources task
-// below keeps doing the same for incremental builds.
-def assembleProc = new ProcessBuilder('bash', 'prepare.sh')
-        .directory(file('mc26'))
-        .redirectErrorStream(true)
-        .start()
-def assembleLog = assembleProc.inputStream.text
-if (assembleProc.waitFor() != 0) {
-    throw new GradleException("mc26/prepare.sh failed:\n" + assembleLog)
-}
-
-loom {
-    accessWidenerPath = new File(assembledRoot, 'resources/daamky-tech.classtweaker')
-}
-
-tasks.register('prepareMc26Sources', Exec) {
-    inputs.dir('src/main/java')
-    inputs.dir('src/main/resources')
-    inputs.dir('mc26/overlay')
-    inputs.file('mc26/exclude.txt')
-    inputs.file('mc26/prepare.sh')
-    outputs.dir(assembledRoot)
-    workingDir file('mc26')
-    commandLine 'bash', 'prepare.sh'
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
 }
 
 tasks.withType(JavaCompile).configureEach {
-    dependsOn tasks.named('prepareMc26Sources')
-    options.release = 25
+    options.release = 21
     options.encoding = 'UTF-8'
     options.compilerArgs += ['-Xmaxerrs', '5000', '-Xmaxwarns', '5000']
 }
@@ -96,7 +63,6 @@ tasks.register('bakeDaamkyFonts', Exec) {
 
 sourceSets.main.resources.srcDir(daamkyBakedRoot)
 tasks.named('processResources') {
-    dependsOn tasks.named('prepareMc26Sources')
     dependsOn tasks.named('bakeDaamkyFonts')
     inputs.property('version', project.version)
     filesMatching('fabric.mod.json') {
@@ -105,6 +71,5 @@ tasks.named('processResources') {
 }
 
 tasks.named('sourcesJar') {
-    dependsOn tasks.named('prepareMc26Sources')
     dependsOn tasks.named('bakeDaamkyFonts')
 }
