@@ -26,6 +26,12 @@ public class Ambience extends Module {
    private final ModeSetting mode = this.register(new ModeSetting("Mode", "World time mode.", "Day", "Day", "Midday", "Night", "Midnight", "Custom"));
    private final NumberSetting customTime = this.register(new NumberSetting("Time", "Custom day time.", 1000.0, 0.0, 24000.0, 100.0));
    private final ModeSetting weather = this.register(new ModeSetting("Weather", "Client weather override.", "Sunny", "Sunny", "Rain", "Thunder", "Snow"));
+   private final NumberSetting weatherIntensity = this.register(
+      new NumberSetting("Precipitation Intensity", "Controls the strength of client-side rain and snow.", 100.0, 0.0, 100.0, 5.0)
+   );
+   private final ModeSetting snowStyle = this.register(
+      new ModeSetting("Snow Style", "Choose the snow fall profile.", "Falling", "Falling", "Blizzard")
+   );
    private final NumberSetting saturation = this.register(new NumberSetting("Saturation", "World saturation multiplier offset.", 0.0, -1.0, 1.0, 0.05));
    private final NumberSetting brightness = this.register(new NumberSetting("Brightness", "World brightness offset.", 0.0, -1.0, 1.0, 0.05));
    private final BooleanSetting customFog = this.register(new BooleanSetting("Custom Fog", "Use custom fog color.", false));
@@ -71,8 +77,10 @@ public class Ambience extends Module {
    private ClientLevel weatherSnapshotLevel;
 
    public Ambience() {
-      super("Ambience", "Changes time, weather and world atmosphere.", ModuleCategory.VISUAL);
+      super("World Tweaks", "Client-side weather, seasons, sky and world atmosphere.", ModuleCategory.WORLD);
       this.customTime.visibleWhen(() -> this.mode.is("Custom"));
+      this.weatherIntensity.visibleWhen(() -> !this.weather.is("Sunny"));
+      this.snowStyle.visibleWhen(() -> this.weather.is("Snow"));
       this.customFogColor.visibleWhen(this.customFog::getValue);
       this.customFogDensity.visibleWhen(this.customFog::getValue);
       this.customSkyMode.visibleWhen(this.customSky::getValue);
@@ -206,10 +214,11 @@ public class Ambience extends Module {
             this.weatherSnapshotLevel = level;
          }
 
-         boolean raining = this.shouldForcePrecipitation();
+         float intensity = this.getEffectivePrecipitationIntensity();
+         boolean raining = this.shouldForcePrecipitation() && intensity > 0.0F;
          levelData.setRaining(raining);
-         level.setRainLevel(raining ? 1.0F : 0.0F);
-         level.setThunderLevel(this.weather.is("Thunder") ? 1.0F : 0.0F);
+         level.setRainLevel(raining ? intensity : 0.0F);
+         level.setThunderLevel(this.weather.is("Thunder") ? Math.min(1.0F, intensity) : 0.0F);
       } else {
          this.clearWeatherSnapshot();
       }
@@ -218,6 +227,8 @@ public class Ambience extends Module {
    public Precipitation getForcedPrecipitation() {
       if (!this.isEnabled()) {
          return null;
+      } else if (this.getEffectivePrecipitationIntensity() <= 0.0F || this.weather.is("Sunny")) {
+         return Precipitation.NONE;
       } else if (this.weather.is("Snow")) {
          return Precipitation.SNOW;
       } else {
@@ -260,6 +271,14 @@ public class Ambience extends Module {
 
    private boolean shouldForcePrecipitation() {
       return this.weather.is("Rain") || this.weather.is("Thunder") || this.weather.is("Snow");
+   }
+
+   private float getEffectivePrecipitationIntensity() {
+      float intensity = this.weatherIntensity.getFloat() / 100.0F;
+      if (this.weather.is("Snow") && this.snowStyle.is("Blizzard")) {
+         intensity *= 1.5F;
+      }
+      return Math.clamp(intensity, 0.0F, 1.0F);
    }
 
    private boolean isBlackHoleModeSelected() {

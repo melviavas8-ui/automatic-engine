@@ -172,7 +172,13 @@ public final class ModuleManager {
    }
 
    public Optional<Module> getByName(String name) {
-      return Optional.ofNullable(this.byName.get(this.normalize(name)));
+      String key = this.normalize(name);
+      Module module = this.byName.get(key);
+      // Backward compatibility: the former Ambience module was expanded into World Tweaks.
+      if (module == null && key.equals(this.normalize("Ambience"))) {
+         module = this.byName.get(this.normalize("World Tweaks"));
+      }
+      return Optional.ofNullable(module);
    }
 
    public <T extends Module> Optional<T> getByType(Class<T> type) {

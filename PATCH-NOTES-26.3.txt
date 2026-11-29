@@ -1,0 +1,24 @@
+Daamky 26.3 migration patch
+
+Apply these files over the existing Daamky source tree, preserving all other files:
+- build.gradle
+- gradle.properties
+- .github/workflows/build.yml
+- gradle/wrapper/gradle-wrapper.properties
+- src/main/resources/mixins.json
+- src/main/java/daamky/ua/api/module/ModuleManager.java
+- src/main/java/daamky/ua/api/module/impl/visual/Ambience.java
+
+Remove the obsolete nested Gradle project files:
+- mc26/build.gradle
+- mc26/build.gradle.bak
+- mc26/settings.gradle
+- mc26/gradle.properties
+
+Keep mc26/prepare.sh, mc26/exclude.txt and mc26/overlay/; they are still used to assemble the 26.3 source tree.
+
+The root Gradle project is now the only build entry point. It assembles common sources plus the 26.3 overlay and compiles with Java 25 / Gradle 9.8 / Minecraft 26.3.
+
+World Tweaks work in this patch is a compatibility-preserving extension of the existing Ambience module: it is displayed as "World Tweaks", old profile entries named "Ambience" still resolve, and precipitation strength plus Falling/Blizzard snow profiles are exposed. This is not yet a full one-to-one recreation of Zenith's complete WorldWeather/WorldSeasons/WorldSky/WorldVisuals internals; those systems contain substantial decompiled Zenith-only rendering infrastructure and require a native Daamky rewrite to avoid importing incompatible dependencies.
+
+Build validation limitation: the current execution environment has Java 21, no Java 25 installation, and cannot reach services.gradle.org to download Gradle 9.8. The 26.3 source assembly and metadata checks pass, but a successful Java 25 Gradle compilation has NOT been verified here. Run the GitHub Actions workflow to perform the actual build.

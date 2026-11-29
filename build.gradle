@@ -1,8 +1,9 @@
 plugins {
-    id 'fabric-loom' version '1.16.3'
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
     id 'maven-publish'
 }
 
+// Daamky is now a single-target client: Minecraft 26.3 / Java 25.
 version = project.mod_version
 group = project.maven_group
 
@@ -16,72 +17,75 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     compileOnly fileTree(dir: 'src/main/resources/META-INF/jars', include: ['*.jar'])
     runtimeOnly fileTree(dir: 'src/main/resources/META-INF/jars', include: ['*.jar'])
+
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+}
+
+// 26.3 compatibility sources are assembled from the maintained common source tree
+// and the small version-specific overlay. The old 1.21.11 source tree is not built.
+def assembledRoot = file('mc26/assembled')
+sourceSets {
+    main {
+        java.setSrcDirs([new File(assembledRoot, 'java')])
+        resources.setSrcDirs([new File(assembledRoot, 'resources')])
+    }
 }
 
 loom {
-    accessWidenerPath = file("src/main/resources/daamky-tech.accesswidener")
+    accessWidenerPath = new File(assembledRoot, 'resources/daamky-tech.classtweaker')
 }
 
-processResources {
-    inputs.property "version", project.version
-
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
-    }
+tasks.register('prepareMc26Sources', Exec) {
+    inputs.dir('src/main/java')
+    inputs.dir('src/main/resources')
+    inputs.dir('mc26/overlay')
+    inputs.file('mc26/exclude.txt')
+    inputs.file('mc26/prepare.sh')
+    outputs.dir(assembledRoot)
+    workingDir file('mc26')
+    commandLine 'bash', 'prepare.sh'
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    dependsOn tasks.named('prepareMc26Sources')
+    options.release = 25
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '5000', '-Xmaxwarns', '5000']
 }
 
-java {
-    withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-jar {
-    from("LICENSE_daamky-Tech") {
-        rename { "${it}_${project.base.archivesName.get()}"}
-    }
-}
-
-
-
-dependencies {
-    compileOnly 'org.projectlombok:lombok:1.18.34'
-    annotationProcessor 'org.projectlombok:lombok:1.18.34'
-}
-
-
-// Generate the MSDF font atlases used by the migrated ClickGUI and HUD.
+// Generate the MSDF font atlases used by Daamky's ClickGUI and HUD.
 def daamkyFontsDir = file('fonts')
 def daamkyBakedRoot = layout.buildDirectory.dir('generated/daamky-baked').get().asFile
-def daamkyBakedOut = new File(daamkyBakedRoot, "assets/daamky/fonts")
-def daamkyJavaExe = new File(System.getProperty('java.home'), System.getProperty('os.name').toLowerCase().contains('win') ? 'bin/java.exe' : 'bin/java')
+def daamkyBakedOut = new File(daamkyBakedRoot, 'assets/daamky/fonts')
+def daamkyJavaExe = new File(System.getProperty('java.home'), 'bin/java')
 
 tasks.register('bakeDaamkyFonts', Exec) {
     inputs.dir(daamkyFontsDir)
     inputs.file('tools/MsdfBaker.java')
     outputs.dir(daamkyBakedOut)
     commandLine daamkyJavaExe.absolutePath, '-Djava.awt.headless=true',
-            'tools/MsdfBaker.java', daamkyFontsDir.absolutePath, daamkyBakedOut.absolutePath
+            file('tools/MsdfBaker.java').absolutePath,
+            daamkyFontsDir.absolutePath,
+            daamkyBakedOut.absolutePath
 }
 
 sourceSets.main.resources.srcDir(daamkyBakedRoot)
 tasks.named('processResources') {
-    dependsOn(tasks.named('bakeDaamkyFonts'))
+    dependsOn tasks.named('prepareMc26Sources')
+    dependsOn tasks.named('bakeDaamkyFonts')
+    inputs.property('version', project.version)
+    filesMatching('fabric.mod.json') {
+        expand(version: project.version)
+    }
 }
 
-
-// The generated MSDF atlases are also visible to the main resource source set.
-// Make their producer explicit for sourcesJar under Gradle 9.5+ validation.
 tasks.named('sourcesJar') {
-    dependsOn(tasks.named('bakeDaamkyFonts'))
+    dependsOn tasks.named('prepareMc26Sources')
+    dependsOn tasks.named('bakeDaamkyFonts')
 }
