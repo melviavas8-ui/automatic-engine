@@ -1,6 +1,7 @@
 name: Dump Minecraft 26.3 API
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
