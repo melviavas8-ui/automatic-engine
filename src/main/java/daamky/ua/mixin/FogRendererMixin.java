@@ -117,7 +117,69 @@ public abstract class FogRendererMixin {
             (float)(customColor >> 16 & 0xFF) / 255.0F, (float)(customColor >> 8 & 0xFF) / 255.0F, (float)(customColor & 0xFF) / 255.0F, color.w
          );
       } else {
-         return color;
+         return ambience != null ? ambience.adjustFogColor(color) : color;
       }
+   }
+
+   private static float daamky$limitFog(float value, float factor) {
+      Ambience ambience = Ambience.getInstance();
+      if (ambience == null) {
+         return value;
+      } else {
+         float limit = ambience.getVanillaFogLimit();
+         return limit < 0.0F ? value : Math.min(value, limit * factor);
+      }
+   }
+
+   @ModifyArg(
+      method = {"setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lorg/joml/Vector4f;"},
+      at = @At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/client/renderer/fog/FogRenderer;updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V"
+      ),
+      index = 3,
+      require = 0
+   )
+   private float daamky$limitEnvironmentalStart(float value) {
+      return daamky$limitFog(value, 0.25F);
+   }
+
+   @ModifyArg(
+      method = {"setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lorg/joml/Vector4f;"},
+      at = @At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/client/renderer/fog/FogRenderer;updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V"
+      ),
+      index = 4,
+      require = 0
+   )
+   private float daamky$limitEnvironmentalEnd(float value) {
+      return daamky$limitFog(value, 1.0F);
+   }
+
+   @ModifyArg(
+      method = {"setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lorg/joml/Vector4f;"},
+      at = @At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/client/renderer/fog/FogRenderer;updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V"
+      ),
+      index = 5,
+      require = 0
+   )
+   private float daamky$limitRenderStart(float value) {
+      return daamky$limitFog(value, 0.25F);
+   }
+
+   @ModifyArg(
+      method = {"setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lorg/joml/Vector4f;"},
+      at = @At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/client/renderer/fog/FogRenderer;updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V"
+      ),
+      index = 6,
+      require = 0
+   )
+   private float daamky$limitRenderEnd(float value) {
+      return daamky$limitFog(value, 1.0F);
    }
 }
