@@ -61,6 +61,10 @@ public class Ambience extends Module {
    private final BooleanSetting seasonPollen = this.register(new BooleanSetting("Pollen", "Floating pollen in spring and summer.", true));
    private final BooleanSetting seasonDaylight = this.register(new BooleanSetting("Season Daylight", "Seasonal tint of the fog and horizon.", true));
    private final NumberSetting seasonDensity = this.register(new NumberSetting("Season Density", "Amount of season particles.", 100.0, 10.0, 300.0, 10.0));
+   private final BooleanSetting seasonGround = this.register(new BooleanSetting("Season Ground", "Snow cover on grass and leaves in winter.", true));
+   private final NumberSetting snowCover = this.register(
+      new NumberSetting("Snow Cover", "How white grass and leaves get in snow, 100 = fully white.", 70.0, 0.0, 100.0, 5.0)
+   );
    private final NumberSetting saturation = this.register(new NumberSetting("Saturation", "World saturation multiplier offset.", 0.0, -1.0, 1.0, 0.05));
    private final NumberSetting brightness = this.register(new NumberSetting("Brightness", "World brightness offset.", 0.0, -1.0, 1.0, 0.05));
    private final NumberSetting light = this.register(new NumberSetting("Light", "World light boost, 0 = as in game.", 0.0, 0.0, 100.0, 5.0));
@@ -108,6 +112,8 @@ public class Ambience extends Module {
    private long autoBucket = Long.MIN_VALUE;
    private String autoWeather = "Sunny";
    private int seasonSignature = Integer.MIN_VALUE;
+   private float snowLevel;
+   private int snowStep;
    private boolean weatherOverrideActive;
    private boolean cachedServerRaining;
    private float cachedServerRainLevel;
@@ -131,6 +137,8 @@ public class Ambience extends Module {
       this.seasonPollen.visibleWhen(this.seasons::getValue);
       this.seasonDaylight.visibleWhen(this.seasons::getValue);
       this.seasonDensity.visibleWhen(this.seasons::getValue);
+      this.seasonGround.visibleWhen(this.seasons::getValue);
+      this.snowCover.visibleWhen(() -> this.seasons.getValue() || this.weather.is("Snow") || this.weather.is("Auto"));
       this.fogDistance.visibleWhen(this.customFog::getValue);
       this.snowStyle.visibleWhen(() -> this.weather.is("Snow") || this.weather.is("Auto"));
       this.customFogColor.visibleWhen(this.customFog::getValue);
@@ -260,6 +268,11 @@ public class Ambience extends Module {
       };
    }
 
+   /** 0..1 white tint amount for grass and leaves (snow on the ground). */
+   public float getSnowAmount() {
+      return this.isEnabled() ? (float)this.snowStep / 4.0F * (this.snowCover.getFloat() / 100.0F) : 0.0F;
+   }
+
    public float getCloudOpacity() {
       return this.isEnabled() ? Math.clamp(this.cloudDensity.getFloat() / 100.0F, 0.0F, 1.0F) : 1.0F;
    }
@@ -371,7 +384,10 @@ public class Ambience extends Module {
 
    @Override
    protected void onDisable() {
-      if (this.seasonSignature != -1 && this.seasonSignature != Integer.MIN_VALUE) {
+      boolean hadSnow = this.snowStep != 0;
+      this.snowLevel = 0.0F;
+      this.snowStep = 0;
+      if (hadSnow || this.seasonSignature != -1 && this.seasonSignature != Integer.MIN_VALUE) {
          this.seasonSignature = Integer.MIN_VALUE;
          this.rebuildChunks();
       }
@@ -464,6 +480,8 @@ public class Ambience extends Module {
       super.onEnable();
       WorldTweaksEffects.reset();
       this.seasonSignature = Integer.MIN_VALUE;
+      this.snowLevel = 0.0F;
+      this.snowStep = 0;
    }
 
    @SubscribeEvent
@@ -474,6 +492,19 @@ public class Ambience extends Module {
          int signature = season == null ? -1 : season.ordinal() * 2 + (this.seasonFoliage.getValue() ? 1 : 0);
          if (signature != this.seasonSignature) {
             this.seasonSignature = signature;
+            this.rebuildChunks();
+         }
+
+         boolean winterGround = season == WorldSeason.WINTER && this.seasonGround.getValue();
+         if (winterGround) {
+            this.snowLevel = 1.0F;
+         } else {
+            this.snowLevel = Math.clamp(this.snowLevel + (this.isWeather("Snow") ? 0.0011F : -0.00055F), 0.0F, 1.0F);
+         }
+
+         int snowStepNow = Math.round(this.snowLevel * 4.0F);
+         if (snowStepNow != this.snowStep) {
+            this.snowStep = snowStepNow;
             this.rebuildChunks();
          }
 
