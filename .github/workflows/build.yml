@@ -36,6 +36,10 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew mc26/prepare.sh
 
+      - name: Assemble 26.3 sources
+        shell: bash
+        run: bash mc26/prepare.sh
+
       - name: Build Daamky for Minecraft 26.3
         shell: bash
         run: |

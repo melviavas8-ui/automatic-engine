@@ -44,6 +44,18 @@ sourceSets {
     }
 }
 
+// Loom reads the class tweaker while the project is being configured, i.e. before any
+// task runs. So the sources are assembled right here; the prepareMc26Sources task
+// below keeps doing the same for incremental builds.
+def assembleProc = new ProcessBuilder('bash', 'prepare.sh')
+        .directory(file('mc26'))
+        .redirectErrorStream(true)
+        .start()
+def assembleLog = assembleProc.inputStream.text
+if (assembleProc.waitFor() != 0) {
+    throw new GradleException("mc26/prepare.sh failed:\n" + assembleLog)
+}
+
 loom {
     accessWidenerPath = new File(assembledRoot, 'resources/daamky-tech.classtweaker')
 }
